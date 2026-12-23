@@ -1,6 +1,7 @@
 package dev.tidegate.mr
 
 import android.util.Log
+import kotlinx.coroutines.delay
 import com.pico.spatial.core.ecs.*
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3 as V
@@ -118,22 +119,35 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
             }
         }
     }
-    private val shells=List(6){Shell(it%3)}
+    private lateinit var shells:List<Shell>
     // One preloaded visual per kind. A spare will be populated only if the
     // first copy is still being held when that kind comes around again.
     private val kinds=Keepsake.entries
     private val items=List(kinds.size*2){i->
         val kind=kinds[i%kinds.size]
-        Target(kind.asset+(i/kinds.size),kind).also{target->
-            if(i<kinds.size)target.body=Entity().apply{
-                enabled=false
-                root.addChild(this)
-                this.model(kind.asset)
-            }
-        }
+        Target(kind.asset+(i/kinds.size),kind)
     }
-    private val interactables=shells.map{it.item}+items
-    private val all=boxes+interactables
+    private lateinit var interactables:List<Target>
+    private lateinit var all:List<Target>
+    private fun toy(kind:Keepsake)=Entity().apply{
+        enabled=false
+        root.addChild(this)
+        model(kind.asset)
+    }
+    // Entity.load must stay on the scene thread. Limit each uninterrupted
+    // batch rather than doing all 15 toys and six shells in the constructor.
+    suspend fun loadGifts(){
+        shells=List(6){
+            if(it%3==0)delay(16)
+            Shell(it%3)
+        }
+        for(kind in kinds){
+            if(kind.ordinal%2==0)delay(16)
+            items[kind.ordinal].body=toy(kind)
+        }
+        interactables=shells.map{it.item}+items
+        all=boxes+interactables
+    }
     private val hands=arrayOfNulls<Target>(2)
 
     fun begin(t:Float){
@@ -299,13 +313,7 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
         val pick=deck.draw()
         val first=items[pick]
         val u=if(first.mode==Mode.HAND)items[pick+kinds.size] else first
-        if(u.body==null){
-            u.body=Entity().apply{
-                enabled=false
-                root.addChild(this)
-                this.model(kinds[pick].asset)
-            }
-        }
+        if(u.body==null)u.body=toy(kinds[pick])
         if(u.mode!=Mode.IDLE)retire(u)
         if(active.size>=historyLimit)retire(active.first{it.mode!=Mode.HAND})
         // Leave the centre open for the next reveal. Do not move dropped or held toys.

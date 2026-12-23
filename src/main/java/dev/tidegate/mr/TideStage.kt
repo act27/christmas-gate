@@ -121,7 +121,11 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         stage.addChild(origin)
         village.components.set(PortalWorldComponent())
         origin.addChild(village)
+        delay(16)
+        if(closed)return
         village.model("village")
+        delay(16)
+        if(closed)return
         origin.addChild(opening)
         for(asset in listOf("cut","rim","light")){
             val node = requireNotNull(opening.model(asset).meshNode())
@@ -143,7 +147,10 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         delay(16)
         if (closed) return
         tracking=WinterTracking(stage,context,hideArms)
+        delay(16)
+        if(closed)return
         presents=Parcels(stage,origin)
+        presents.loadGifts()
         delay(16)
         if (closed) return
         pageant=Pageant(village,presents)

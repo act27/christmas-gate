@@ -70,7 +70,7 @@ private class Player(world:Entity, name:String, template:Entity?=null) {
 
 internal class Pageant(private val world:Entity, private val presents:Parcels){
     private val snow=List(3){world.model("snow")}
-    private val gifts=List(12){ Player(world,"gift"+it%3) }
+    private lateinit var gifts:List<Player>
     private fun copies(n:Int,name:String,glow:String?=null):List<Player>{
         val source=Entity()
         source.model(name)
@@ -90,7 +90,13 @@ internal class Pageant(private val world:Entity, private val presents:Parcels){
     private lateinit var cast: List<Player>
     suspend fun loadCast(){
         delay(16)
+        gifts=List(12){
+            if(it==6)delay(16)
+            Player(world,"gift"+it%3)
+        }
+        delay(16)
         world.model("forest")
+        delay(16)
         world.model("bulbs")
         world.model("tree")
         world.model("candles")
@@ -100,6 +106,7 @@ internal class Pageant(private val world:Entity, private val presents:Parcels){
         }
         delay(16)
         elves=List(2){Player(world,"elf")}
+        delay(16)
         sleigh=Player(world,"santa")
         animated=deer+elves+sleigh
         cast=animated+reins+gifts+dust+threads
