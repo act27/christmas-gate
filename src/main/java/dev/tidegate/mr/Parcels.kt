@@ -74,7 +74,7 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
     private fun shelve(obj:Target,index:Int){
         val side=if(index%2==0) -1f else 1f
         obj.anchor=requireNotNull(bench)+benchTurn.rotateVector(
-            V(side*(.61f+.055f*(index/2)),.2f+.22f*(index/2),-.15f+.092f*(index/2)))
+            V(side*.655f,.20f+.22f*(index/4),if(index%4<2)-.16f else .115f))
     }
     fun openCapsule(point:V,input:Inputs){
         val box=Target("capsule")
@@ -94,7 +94,7 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
     private var dwell=0f
     private val deck=if(probe)GiftDeck(Keepsake.entries.size,kotlin.random.Random(202612)) else GiftDeck(Keepsake.entries.size)
     private val active=mutableListOf<Target>()
-    private val historyLimit=8
+    private val historyLimit=12
     private var report=0f
     // Keep two independent opening animations for simultaneous left and right releases.
     private inner class Shell(val variant:Int){

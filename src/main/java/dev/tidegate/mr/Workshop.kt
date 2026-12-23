@@ -1,16 +1,27 @@
 package dev.tidegate.mr
 
 import android.util.Log
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.SoundPool
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3 as V
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
+internal const val TABLE_WIDTH=1.60f
+private const val WIDEN=TABLE_WIDTH/1.16f
+
 /** One world-locked Snowbell table. Local coordinates are metres from the tabletop. */
-internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:()->Unit){
+internal class Workshop(stage:Entity,private val gifts:Parcels,context:Context,private val exit:()->Unit){
     private enum class Hit { CRANK, EGG, STAR, HEART, MOON, AGAIN, LEAVE, STAY, CONFIRM }
     private val root=Entity().apply { enabled=false;stage.addChild(this) }
+    private val tray=V(.272f,0f,.085f)
+    private val sand=Sand()
+    private val touching=BooleanArray(2)
+    private var diagnostic=0f
+    private lateinit var surface:SandMesh
     private lateinit var posts:Entity
     private lateinit var crank:Entity
     private lateinit var knob:Entity
@@ -23,13 +34,25 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:
     private lateinit var pins:List<Entity>
     private lateinit var signs:List<Entity>
     private lateinit var choices:List<Entity>
+    private val hopper=Hopper()
+    private lateinit var balls:List<Entity>
+    private val effects=SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+    ).build()
+    private val ratchet=effects.load(context,R.raw.ratchet,1)
+    private val pop=effects.load(context,R.raw.capsule_pop,1)
+    private fun sound(id:Int){
+        val stream=effects.play(id,1f,1f,1,0,1f)
+        trace("sound ${if(id==ratchet)"crank" else "pop"} stream=$stream")
+    }
     private val hub=V(-.178f,.16f,.036f)
     private val machine=V(-.296f,0f,-.114f)
     private val outlet=V(-.296f,.082f,.021f)
     private val landing=V(-.09f,.046f,.155f)
     private val tree=V(.013f,0f,-.162f)
     private val crown=tree+V(0f,.39f,0f)
-    private val buried=listOf(V(.15f,.082f,.13f),V(.28f,.082f,.025f),V(.397f,.082f,.136f))
+    private val buried=mutableListOf(V(.15f,.082f,.13f),V(.28f,.082f,.025f),V(.397f,.082f,.136f))
     private val hooks=listOf(V(-.05f,.159f,-.072f),V(.082f,.128f,-.068f),V(.014f,.235f,-.073f))
     private val buttons=listOf(V(.342f,.614f,-.205f),V(-.12f,.614f,-.205f),V(.12f,.614f,-.205f))
     private val charms=listOf(Hit.STAR,Hit.HEART,Hit.MOON)
@@ -60,9 +83,16 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:
     private fun trace(s:String){if(BuildConfig.SAMPLE_TIME>=0f)Log.i("Workshop",s)}
 
     suspend fun load(){
-        model("bench");model("runner")
+        model("bench").pose.scaleVector=V(WIDEN,1f,1f)
+        model("runner").pose.scaleVector=V(WIDEN,1f,1f)
         posts=model("posts",V(0f,-.05f,0f))
         model("dispenser",machine); model("globe",machine)
+        delay(16)
+        balls=hopper.balls.indices.map { i ->
+            if(i==7)delay(16)
+            model("hopper${(i+if(i<7)0 else 3)%7}")
+        }
+        drawBalls()
         crank=model("crank",hub)
         knob=model("mint")
         hatch=model("shutter",outlet)
@@ -71,7 +101,8 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:
         delay(16)
         model("fir",tree)
         top=model("treetop",crown).apply{enabled=false}
-        model("sandBox",V(.272f,0f,.085f))
+        model("sandBox",tray)
+        surface=SandMesh(model("sandBed",tray),sand)
         pins=List(3){ model("charm$it",buried[it]).apply{pose.quaternion=rotationX(-.71f)} }
         halo=model("aura").apply{enabled=false}
         spray=model("sandSpray").apply{enabled=false}
@@ -89,7 +120,7 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:
         val y=max(gifts.floor+.32f,head.y-.358f)
         origin=V(head.x,y,head.z)+yaw.rotateVector(V(0f,0f,-.746f))
         root.pose.quaternion=yaw
-        posts.pose.scaleVector=V(1f,y-gifts.floor-.05f,1f)
+        posts.pose.scaleVector=V(WIDEN,y-gifts.floor-.05f,1f)
         root.pose.position=origin
         root.enabled=true
         trace("placed ${origin.xyz()} floor=${gifts.floor}")
@@ -146,7 +177,7 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:
                 pins.forEachIndexed{j,o->o.pose.position=buried[j];o.pose.quaternion=rotationX(-.71f)}
                 top.enabled=false
             }
-            Hit.CRANK->{ delivery=0f }
+            Hit.CRANK->{ delivery=0f; sound(ratchet) }
             else->{
                 held=hit;owner=i;lost=0f;heldAge=0f
                 pick=target(hit)
@@ -181,11 +212,25 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:
         }
         owner=-1;held=null
     }
+    private fun drawBalls(){
+        for(i in balls.indices){
+            val b=hopper.balls[i]
+            balls[i].pose.position=machine+V(b.x*.001f,.323f+b.y*.001f,b.z*.001f)
+            balls[i].pose.quaternion=rotationZ(b.roll)*rotationX(b.pitch)*rotationY(.36f*cos(i.toFloat()))
+        }
+    }
     private fun animate(dt:Float){
+        val before=delivery
+        var impulse=0f
         if(!machineSet || delivery in 0f..<1f){
             machineSet=true
             if(delivery>=0)delivery+=dt
             val pull=ramp(delivery,0f,.36f)*ramp(delivery,.71f,.37f)
+            if(before>=0f){
+                if(before==0f)impulse=.74f
+                if(before<.14f && delivery>=.14f)impulse+=.39f
+                if(before<=.28f && delivery>.28f){sound(pop);impulse+=.64f}
+            }
             val angle=.22f+1.88f*pull
             crank.pose.quaternion=rotationX(angle)
             knob.pose.position=hub+V(0f,.128f*cos(angle),.128f*sin(angle))
@@ -199,6 +244,11 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:
                 egg.pose.quaternion=rotationX(u*6.28f)
                 egg.enabled=true
             }
+        }
+        if(hopper.advance(dt,impulse)){
+            drawBalls()
+            if(BuildConfig.SAMPLE_TIME>=0f && (impulse>0f || hopper.resting))
+                trace("hopper impulse=$impulse resting=${hopper.resting} y=${hopper.balls[0].y}")
         }
         if(spraying>=0){
             sprayAge+=dt
@@ -221,6 +271,38 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:
         }
         if(complete)top.pose.quaternion=rotationY(.43f*sin(2.5f*age))
     }
+    private fun dig(dt:Float,input:Inputs?,next:Hit?):Boolean {
+        var reserved=false
+        diagnostic-=dt
+        for(i in touching.indices){
+            val hand=input?.grips?.get(i)
+            if(hand==null || gifts.busy(i) || owner==i || confirmTime>0f){
+                sand.missing(i,dt)
+                touching[i]=false
+                continue
+            }
+            val pinch=hand.pinch
+            val p=local(if(pinch.held)hand.point else hand.tip)-tray
+            // A visible charm remains selectable by gaze. Otherwise direct
+            // contact takes priority over a distant button or a toy.
+            val charm=next in charms && dwell>=.10f
+            touching[i]=sand.touch(i,dt,p.x,p.y,p.z,pinch.held,pinch.pressed && !charm)
+            if(BuildConfig.SAMPLE_TIME>=0f && diagnostic<=0f)
+                trace("sand $i tip=${p.xyz()} touching=${touching[i]} load=${sand.hands[i].load} grains=${sand.count} low=${sand.h.min()} high=${sand.h.max()}")
+            if(touching[i])reserved=true
+        }
+        if(diagnostic<=0f)diagnostic=.18f
+        sand.advance(dt)
+        if(sand.changed){
+            surface.refresh()
+            for(i in charms.indices)if(!hung[i] && held!=charms[i] && flying!=i){
+                val p=buried[i]-tray
+                buried[i]=V(buried[i].x,sand.height(p.x,p.z)+.006f,buried[i].z)
+                pins[i].pose.position=buried[i]
+            }
+        }
+        return reserved
+    }
     fun step(dt:Float,input:Inputs?):Boolean{
         if(ended)return true
         val previous=age
@@ -239,9 +321,10 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:
         if(next!=focus){focus=next;dwell=0f;if(next!=null)trace("focus $next")}
         dwell+=dt
         val selected=next!=null && dwell>=.10f
+        val digging=age>=.72f && dig(dt,input,next)
         if(holding!=null)grip(dt,input,holding)
         else if(selected && input!=null){
-            val i=input.grips.indices.firstOrNull{!gifts.busy(it) && input.grips[it]?.pinch?.pressed==true}
+            val i=input.grips.indices.firstOrNull{!gifts.busy(it) && (!touching[it] || next in charms) && input.grips[it]?.pinch?.pressed==true}
             if(i!=null)press(requireNotNull(next),i)
         }
         if(ended)return true
@@ -266,7 +349,13 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,private val exit:
             if(tip>=0)signs[tip].enabled=true
             hint=tip
         }
-        return holding!=null || next!=null || confirmTime>0f
+        return digging || holding!=null || next!=null || confirmTime>0f
     }
-    fun close(){root.removeFromParent()}
+    fun pause()=effects.autoPause()
+    fun resume()=effects.autoResume()
+    fun close(){
+        effects.release()
+        root.removeFromParent()
+        if(::surface.isInitialized)surface.close()
+    }
 }

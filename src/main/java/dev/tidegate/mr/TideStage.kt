@@ -73,7 +73,7 @@ internal fun rotationY(a:Float)=Quat(0f,sin(a/2),0f,cos(a/2))
 internal fun rotationX(a:Float)=Quat(sin(a/2),0f,0f,cos(a/2))
 internal fun rotationZ(a:Float)=Quat(0f,0f,sin(a/2),cos(a/2))
 internal fun Entity.model(name:String):Entity = Entity.load("asset://$name.glb").also{ addChild(it) }
-private fun Entity.meshNode():Entity? {
+internal fun Entity.meshNode():Entity? {
     if(components[ModelComponent::class.java]!=null) return this
     return getChildren().firstNotNullOfOrNull { it.meshNode() }
 }
@@ -156,10 +156,10 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         pageant=Pageant(village,presents)
         pageant.loadCast()
         if (closed) return
-        snowfall=Snowfall(origin,village)
+        snowfall=Snowfall(stage,origin,village)
         delay(16)
         if(closed)return
-        workshop=Workshop(stage,presents){ context.finishAndRemoveTask() }
+        workshop=Workshop(stage,presents,context){ context.finishAndRemoveTask() }
         workshop.load()
         if(closed)return
         if(probe==null){
@@ -172,6 +172,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
     private fun start() {
         if (!active || !live || closed) return
         tracking.resume()
+        workshop.resume()
         if (!reading) {
             Log.i(TAG,"stage pose provider: ${hmd.start()}")
             reading=true
@@ -190,7 +191,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         stableFrom=0L
     }
     fun pause() {
-        if(live)tracking.pause()
+        if(live){tracking.pause();workshop.pause()}
         if(live&&placed)pageant.pause()
         if(music?.isPlaying==true)music?.pause()
         active=false
@@ -204,6 +205,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         if (::tracking.isInitialized) tracking.close()
         if (::presents.isInitialized) presents.close()
         if (placed) pageant.close()
+        if (::snowfall.isInitialized) snowfall.close()
         if (::workshop.isInitialized) workshop.close()
         music?.release()
         music=null
@@ -234,6 +236,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         base=stage.convertPositionFrom(point,null)
         facing=stage.convertRotationFrom(heading,null)
         origin.pose.position=base
+        snowfall.baseY=base.y
         origin.pose.quaternion=facing
         if(sample<210f)show(if(probe!=null)sample else 0f)
         placed=true
@@ -301,12 +304,15 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         if(!finished && cue>=210f){
             finished=true
             pageant.pause()
-            origin.enabled=false
+            opening.enabled=false
+            star.enabled=false
+            halo.enabled=false
+            village.enabled=false
             presents.begin(210f)
             workshop.arrive(input,base,facing)
             Log.i(TAG,"workshop ready at $elapsed")
         }
-        if(!finished)show(cue)
+        if(!finished)show(cue) else snowfall.afterShow(dt)
         val reserved=if(finished)workshop.step(dt,input) else false
         presents.step(dt,input,reserved)
     }

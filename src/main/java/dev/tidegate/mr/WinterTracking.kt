@@ -13,7 +13,7 @@ import kotlin.math.*
 private const val EYE="com.picovr.permission.EYE_TRACKING"
 private const val HAND="com.picovr.permission.HAND_TRACKING"
 internal val AHEAD=V(0f,0f,-1f)
-internal class Grip(val point:V,val q:Quat,val pinch:Pinch)
+internal class Grip(val point:V,val q:Quat,val pinch:Pinch,val tip:V)
 internal class Sight(val start:V,val dir:V)
 internal class Inputs(val head:V,val forward:V,val sight:Sight?,val grips:Array<Grip?>)
 
@@ -103,7 +103,7 @@ internal class WinterTracking(private val stage:Entity,private val host:Activity
         fun grip(i:Int,j:Array<V>?):Grip? {
             if(!filters[i].valid || j==null)return null
             val q=palm(j)?:return null
-            return Grip(root+turn.rotateVector((j[10]+j[5])*.5f),turn*q,filters[i].pinch)
+            return Grip(root+turn.rotateVector((j[10]+j[5])*.5f),turn*q,filters[i].pinch,root+turn.rotateVector(j[10]))
         }
         if(BuildConfig.SAMPLE_TIME>=0f){
             val now=System.nanoTime()

@@ -15,7 +15,7 @@ def use(tag,x,y,z,shot=None):
     now=len(log())
     hand('open',.58,.73)
     look(x,y,z)
-    time.sleep(.38)
+    time.sleep(.57)
     hand('pinch',.58,.73)
     time.sleep(.45)
     check('press '+tag,now)
@@ -37,6 +37,10 @@ try:
     capture('bench240')
     use('CRANK',-.178,.285,.064)
     time.sleep(.26)
+    check('hopper impulse=0.74')
+    check('hopper impulse=0.64')
+    for effect in ('crank','pop'):
+        assert len(re.findall(r'sound '+effect+r' stream=[1-9]',log()))==1
     use('EGG',-.09,.046,.155,'capsule240')
     check('open capsule')
     time.sleep(.53)

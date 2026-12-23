@@ -64,10 +64,26 @@ function separate(name,node,scale=1){
   bake(name,node)
 }
 separate('mint',knob,.001);separate('crank',pivot,.001);separate('shutter',door,.001)
-bake('dispenser',m.root,{skip:[glass]})
+// Keep the two halves of each Snowbell sphere together, apart from the cabinet.
+const shells=m.root.children.filter(o=>o.isInstancedMesh&&o.count===14)
+if(shells.length!==2)throw Error('Expected 14 matching capsule pairs')
+bake('dispenser',m.root,{skip:[glass,...shells]})
+for(let i=0;i<7;i++){
+  const ball=new T.Group()
+  ball.scale.setScalar(.001)
+  for(const o of shells){
+    const part=new T.Mesh(o.geometry,o.material.clone())
+    if(o.instanceColor)o.getColorAt(i,part.material.color)
+    ball.add(part)
+  }
+  bake('hopper'+i,ball)
+}
 const dome=new T.Group();dome.scale.setScalar(.001);dome.add(glass);bake('globe',dome,{glass:true})
 const pine=tree(),star=pine.root.children[0];star.visible=true;separate('treetop',star);bake('fir',pine.root)
-const tray=sand();bake('sandBox',tray.root)
+const tray=sand()
+const bed=tray.root.getObjectByName('Sand surface')
+bake('sandBox',tray.root,{skip:tray.root.children.filter(o=>o.isInstancedMesh||o===bed)})
+bake('sandBed',bed)
 for(let i=0;i<3;i++)bake('charm'+i,ornament(new T.Group(),i))
 bake('capsule',capsule(new T.Group()).root)
 const grit=new Batch('sandSpray')
@@ -93,7 +109,7 @@ function sign(id,text,width,tone='#0b4241'){
 sign('pinchHint','看向礼盒，捏合双指抓取',.437)
 sign('openHint','松手打开礼盒',.272,'#842337')
 sign('toyHint','看向礼物，捏合拿起',.36)
-sign('playHint','捏合扳动手柄，或挖沙找挂饰',.50)
+sign('playHint','捏合摇柄，伸手拨沙，捏起挂饰',.50)
 sign('eggHint','捏合拿起扭蛋，松手打开',.437)
 sign('treeHint','松手挂到树上',.30)
 sign('againHint','捏合星星，再玩一次',.36)
