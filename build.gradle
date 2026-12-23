@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+    id 'org.jetbrains.kotlin.android' version '2.0.0'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.0.0'
+}
+
+def sampleTime = providers.gradleProperty('sampleTime').orElse('-1').get().toFloat()
+def sealedDoor = providers.gradleProperty('sealedDoor').orElse('false').get().toBoolean()
+def clipPlane = providers.gradleProperty('clipPlane').orElse('false').get().toBoolean()
+def omitTag = providers.gradleProperty('omitTag').orElse('false').get().toBoolean()
+def lab = providers.gradleProperty('passthroughLab').orElse('false').get().toBoolean()
+android {
+    namespace 'dev.tidegate.mr'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'dev.tidegate.mr'
+        // Instrumented comparisons have a distinct package, never an upgrade to the demo.
+        if (clipPlane || omitTag || lab || sampleTime >= 0 || sealedDoor) applicationIdSuffix '.probe'
+        // Avoid inlining stale values in Kotlin callers across instrumented variants.
+        buildConfigField 'float','SAMPLE_TIME',"Float.parseFloat(\"${sampleTime}\")"
+        buildConfigField 'boolean','SEALED_DOOR',"Boolean.parseBoolean(\"${sealedDoor}\")"
+        buildConfigField 'boolean','CLIP_PLANE',"Boolean.parseBoolean(\"${clipPlane}\")"
+        buildConfigField 'boolean','OMIT_TAG',"Boolean.parseBoolean(\"${omitTag}\")"
+        minSdk 35
+        targetSdk 35
+        versionCode 6
+        versionName '2.3.1'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    sourceSets {
+        main.java.srcDir(lab ? 'src/lab/java' : 'src/standard/java')
+        if (lab) debug.manifest.srcFile 'src/lab/AndroidManifest.xml'
+    }
+    buildFeatures { compose true; buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    kotlinOptions { jvmTarget = '11' }
+    androidResources { noCompress += ['glb'] }
+}
+dependencies {
+    implementation platform('com.pico.spatial:bom:6.3.4')
+    implementation 'com.pico.spatial.core:core'
+    implementation 'com.pico.spatial.ui:platform'
+    implementation 'com.pico.spatial.ui:foundation'
+    implementation 'com.pico.spatial.tracking:tracking'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
+    implementation 'androidx.core:core-ktx:1.13.0'
+}
+configurations.all {
+    // PICO supplies its own Compose implementation for these four modules.
+    exclude group: 'androidx.compose.ui', module: 'ui'
+    exclude group: 'androidx.compose.ui', module: 'ui-graphics'
+    exclude group: 'androidx.compose.ui', module: 'ui-text'
+    exclude group: 'androidx.compose.foundation', module: 'foundation'
+}
