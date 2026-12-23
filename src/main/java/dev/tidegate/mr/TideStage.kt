@@ -93,10 +93,12 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
     private lateinit var presents:Parcels
     private lateinit var tracking:WinterTracking
     private var music:MediaPlayer?=null
-    private var syncIn=0f
+    private lateinit var workshop: Workshop
+    private var finished=false
     private val probe=if(BuildConfig.SAMPLE_TIME>=0f) java.io.File(context.filesDir,"sample") else null
     private var sample=BuildConfig.SAMPLE_TIME
     private var probeCommand=""
+    private var probeIn=0f
     private var speed=0f
     private var simulateOcclusion=false
     private lateinit var base:Vector3
@@ -148,6 +150,11 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         pageant.loadCast()
         if (closed) return
         snowfall=Snowfall(origin,village)
+        delay(16)
+        if(closed)return
+        workshop=Workshop(stage,presents){ context.finishAndRemoveTask() }
+        workshop.load()
+        if(closed)return
         if(probe==null){
             music=MediaPlayer.create(context,R.raw.noel)?.apply { isLooping=true }
         }
@@ -163,7 +170,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
             reading=true
         }
         if(placed){
-            pageant.resume()
+            if(!finished)pageant.resume()
             music?.start()
         }
         frames.removeFrameCallback(this)
@@ -190,6 +197,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         if (::tracking.isInitialized) tracking.close()
         if (::presents.isInitialized) presents.close()
         if (placed) pageant.close()
+        if (::workshop.isInitialized) workshop.close()
         music?.release()
         music=null
         closed=true
@@ -220,7 +228,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         facing=stage.convertRotationFrom(heading,null)
         origin.pose.position=base
         origin.pose.quaternion=facing
-        show(if(BuildConfig.SAMPLE_TIME>=0f) BuildConfig.SAMPLE_TIME else 0f)
+        if(sample<210f)show(if(probe!=null)sample else 0f)
         placed=true
         origin.enabled=true
         pageant.animate()
@@ -271,25 +279,28 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         if (!placed) { place(frameTimeNanos/1000000); return }
         val dt=if(last==0L) 0f else ((frameTimeNanos-last)*1e-9f).coerceIn(0f,0.1f)
         last=frameTimeNanos
-        elapsed=(elapsed+dt)%210f
-        syncIn-=dt
-        if(syncIn<=0f){
-            syncIn=if(probe==null) .5f else .15f
-            // Keep long plays aligned after an interruption, without quantising motion to audio frames.
-            music?.let {
-                val time=it.currentPosition*.001f
-                if(abs(time-elapsed)>.14f && time in 0f..210f) elapsed=time%210f
-            }
-            if(probe!=null && probe.exists()){
-                runCatching{sampleView(requireNotNull(probe).readText().trim())}
-            }
-        }
+        elapsed=(elapsed+dt).coerceAtMost(135f)
         if(probe!=null){
-            elapsed=sample
-            sample=(sample+dt*speed)%210f
+            probeIn-=dt
+            if(probeIn<=0f){
+                probeIn=.15f
+                if(probe.exists())runCatching{sampleView(requireNotNull(probe).readText().trim())}
+            }
         }
+        // The original music loops independently. Never seek the show when the song wraps.
+        val cue=if(probe==null) ShowClock.cue(elapsed) else sample
+        if(probe!=null)sample=(sample+dt*speed).coerceIn(0f,210f)
         val input=tracking.read(dt,hmd,probe!=null && simulateOcclusion)
-        show(elapsed)
-        presents.step(dt,input)
+        if(!finished && cue>=210f){
+            finished=true
+            pageant.pause()
+            origin.enabled=false
+            presents.begin(210f)
+            workshop.arrive(input,base,facing)
+            Log.i(TAG,"workshop ready at $elapsed")
+        }
+        if(!finished)show(cue)
+        val reserved=if(finished)workshop.step(dt,input) else false
+        presents.step(dt,input,reserved)
     }
 }

@@ -31,7 +31,7 @@ s=p.read_text().replace('    override fun doFrame','''    private var cycle = 0
         if(cycle==600){checkWorld.close();Log.i(TAG,"repeat completed")}
         cycle++
     }
-    override fun doFrame''').replace('        presents.step(dt,input)','        presents.step(dt,input)\n        cycleCheck()')
+    override fun doFrame''').replace('        presents.step(dt,input,reserved)','        presents.step(dt,input,reserved)\n        cycleCheck()')
 p.write_text(s)
 PY
 ./gradlew --offline -PsampleTime=43 assembleDebug

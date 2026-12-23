@@ -53,6 +53,35 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
     private val root=physics.world
     private fun model(id:String)=root.model(id).also{it.enabled=false}
     private val aura=model("aura")
+    private val hints=listOf("pinchHint","openHint","toyHint").map{model(it)}
+    private var hint=-1
+    private var readingTime=0f
+    private var taught=false
+    private var grabTip=0f
+    private var featured:Target?=null
+    private var bench:V?=null
+    private var benchTurn=Quat.identity()
+    val floor get()=physics.floor
+    fun busy(hand:Int)=hands[hand]!=null
+    fun atTable(p:V,q:Quat){
+        bench=p
+        benchTurn=q
+        physics.installTable(p,q)
+        // Keep previous gifts within view but clear of the crank and sand.
+        for((i,obj) in active.filter{it.mode==Mode.FLOATING}.withIndex())shelve(obj,i)
+    }
+    private fun shelve(obj:Target,index:Int){
+        val side=if(index%2==0) -1f else 1f
+        obj.anchor=requireNotNull(bench)+benchTurn.rotateVector(
+            V(side*(.61f+.055f*(index/2)),.2f+.22f*(index/2),-.15f+.092f*(index/2)))
+    }
+    fun openCapsule(point:V,input:Inputs){
+        val box=Target("capsule")
+        box.p=point
+        box.anchor=requireNotNull(bench)+benchTurn.rotateVector(V(-.07f,.16f,.16f))
+        spawn(box,benchTurn,input)
+        trace("open capsule")
+    }
     private val boxes=List(12){Target("gift$it")}
     private val consumed=BooleanArray(boxes.size)
     private var act=-1
@@ -154,7 +183,23 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
         return best
     }
     private fun updateLock(dt:Float,input:Inputs?){
-        val next=look(input?.sight)
+        val ray=input?.sight
+        val next=look(ray)
+        // Reading a hint can take the eyes off a moving box. Retain only an
+        // existing live target, briefly, and only on the actual text panel.
+        val prev=locked
+        if(next==null && ray!=null && prev!=null && hint==0 && readingTime<.65f &&
+            (prev.mode==Mode.PASSING || prev.mode==Mode.PARKED) &&
+            (prev.p-ray.start).length()<=REACH){
+            val local=origin.pose.quaternion.conjugate()
+            val dir=local.rotateVector(ray.dir)
+            val p=local.rotateVector(ray.start-hints[0].pose.position)
+            if(dir.z<-.1f && p.z>0f){
+                val hit=p-dir*(p.z/dir.z)
+                if(abs(hit.x)<.237f && abs(hit.y)<.052f){readingTime+=dt;return}
+            }
+        }
+        if(next!=null)readingTime=0f
         if(next!==candidate || next==null){
             dwell=0f
             candidate=next
@@ -234,7 +279,7 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
             val spin=V(-v.z*2f+.62f,.7f*v.x,-v.x*2.2f+.28f)
             u.use(Mode.FALLEN)
             val body=requireNotNull(u.body)
-            val safe=physics.floor+u.kind.size.length()*.5f
+            val safe=physics.supportAt(u.p)+u.kind.size.length()*.5f
             if(u.p.y<safe)u.p=V(u.p.x,safe,u.p.z)
             body.draw(u.p,u.q)
             physics.release(body,u.kind,v,spin)
@@ -244,6 +289,7 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
     private fun retire(a:Target){
         check(a.mode!=Mode.HAND)
         if(a.mode==Mode.FALLEN)physics.take(requireNotNull(a.body))
+        if(a===featured)featured=null
         if(a===candidate){candidate=null;locked=null;dwell=0f}
         a.body?.enabled=false
         a.use(Mode.IDLE)
@@ -270,6 +316,7 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
             a.lane=lane
             val angle=.324f*lane
             a.anchor=input.head+yaw.rotateVector(V(.89f*sin(angle),-.19f-.048f*abs(lane),-.89f*cos(angle)))
+            if(bench!=null)shelve(a,slot)
             slot++
         }
         active.add(u)
@@ -281,6 +328,12 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
         u.q=yaw
         u.face=yaw
         u.anchor=input.head+yaw.rotateVector(V(0f,-.132f,-.77f))
+        if(bench!=null){
+            featured=u
+            u.anchor=requireNotNull(bench)+benchTurn.rotateVector(V(-.04f,.275f,.095f))
+        }
+        if(!taught && bench==null)grabTip=3.6f
+        taught=true
         u.velocity=yaw.rotateVector(V(0f,1.48f,-.57f))
         if(probe)trace("reveal ${u.name} active=${active.size}")
     }
@@ -309,7 +362,26 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
             u.q=Quat.slerp(u.q,target,damp(dt,.099f))
         }
     }
-    fun step(dt:Float,input:Inputs?){
+    private fun guide(dt:Float){
+        grabTip-=dt
+        val next=when{
+            bench!=null->-1
+            hands.any{it!=null && it.kind==null}->1
+            grabTip>0 && hands.all{it==null}->2
+            !taught && act!=0 && boxes.any{it.mode==Mode.PASSING}->0
+            else->-1
+        }
+        if(hint==next)return
+        if(hint>=0)hints[hint].enabled=false
+        hint=next
+        if(next>=0){
+            val q=origin.pose.quaternion
+            val offset=if(next==0)V(0f,.452f,.844f) else V(0f,.21f,.72f)
+            hints[next].draw(origin.pose.position+q.rotateVector(offset),q,1f)
+            trace("guide $next")
+        }
+    }
+    fun step(dt:Float,input:Inputs?,reserved:Boolean=false){
         clock+=dt
         report-=dt
         for(u in interactables){
@@ -330,7 +402,7 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
                 else->Unit
             }
         }
-        updateLock(dt,input)
+        updateLock(dt,if(reserved)null else input)
         for(i in hands.indices){
             val g=input?.grips?.get(i)
             val u=hands[i]
@@ -350,6 +422,15 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
                 if(u.lost>.23f && input!=null){park(u,input);hands[i]=null}
             }
         }
+        featured?.let{piece->
+            if(piece.mode!=Mode.FLOATING)featured=null
+            else if(piece.age>3.7f && piece!==locked){
+                var slot=0
+                for(obj in active.asReversed())if(obj.mode==Mode.FLOATING)shelve(obj,slot++)
+                featured=null
+            }
+        }
+        guide(dt)
         for(s in shells)s.render()
         for(u in items)if(u.mode==Mode.HAND||u.mode==Mode.FLOATING)requireNotNull(u.body).draw(u.p,u.q,u.size)
         val obj=locked

@@ -32,6 +32,7 @@ private class Flight(private val start:Float,private val step:Float,vararg val m
 
 private class Player(world:Entity, name:String, template:Entity?=null) {
     private val root=Entity()
+    private val transform=root.pose
     private val body:Entity
     private var clip:AnimationResource?=null
     private var playback:AnimationPlaybackController?=null
@@ -46,7 +47,7 @@ private class Player(world:Entity, name:String, template:Entity?=null) {
         val motion=body.getAnimationResources().firstOrNull()?:return
         val repeat=motion.repeat(100000)
         clip=repeat
-        playback=body.playAnimation(repeat)
+        playback=body.playAnimation(repeat).also { it.setSpeed(1.24f) }
         if(!visible)pause()
     }
     fun pause(){playback?.let { if(it.isPlaying())it.pause() }}
@@ -60,9 +61,9 @@ private class Player(world:Entity, name:String, template:Entity?=null) {
     }
     fun draw(p:V,q:Quat,size:Float,length:Float=size){
         if(size<.001f){hide();return}
-        root.pose.position=p
-        root.pose.quaternion=q
-        root.pose.scaleVector=V(size,size,length)
+        transform.position=p
+        transform.quaternion=q
+        transform.scaleVector=V(size,size,length)
         if(!visible){visible=true;root.enabled=true;resume()}
     }
 }
@@ -76,8 +77,8 @@ internal class Pageant(private val world:Entity, private val presents:Parcels){
         if(glow!=null)source.model(glow)
         return List(n){ Player(world,name,template=source) }
     }
-    private val dust=copies(38,"dust","bloom")
-    private val threads=copies(32,"filament")
+    private val dust=copies(26,"dust","bloom")
+    private val threads=copies(20,"filament")
     private val reins=List(4){Player(world,"rein")}
     private val eye=V(0f,.13f,1.65f)
     private var lastCue=-1
@@ -273,12 +274,21 @@ internal class Pageant(private val world:Entity, private val presents:Parcels){
     }
     private fun carScale(t:Float)=.46f+.25f*ramp(t,172f,181f)
     private fun finale(t:Float){
+        if(t>=200f){
+            dust.forEach{it.hide()}
+            return
+        }
         if(t>=195f){
             sleigh.hide()
             deer.forEach{it.hide()}
             reins.forEach{it.hide()}
             threads.forEach{it.hide()}
             coda(t)
+            return
+        }
+        if(t>=194f){
+            sleigh.hide(); deer.forEach{it.hide()}; reins.forEach{it.hide()}
+            threads.forEach{it.hide()}; dust.forEach{it.hide()}
             return
         }
         val p=ride.at(t)
@@ -293,17 +303,19 @@ internal class Pageant(private val world:Entity, private val presents:Parcels){
         for(pair in 0..1){
             val gap=(if(pair==0)1.54f else 1.16f)*size
             for(k in 0 until 60){
+                if(s>=196f)break
                 val delta=gap-V.distance(ride.at(s),previous)
                 if(delta<.002f)break
                 s+=min(.15f,delta*.87f)
             }
             val next=ride.at(s)
             val turn=ride.facing(s)
+            val tilt=ride.facing(s,.39f)
             for(j in 0..1){
                 val side=if(j==0)1f else -1f
                 val i=2*pair+j
                 val end=next+turn.rotateVector(V(side*.32f,.13f+.045f*sin(t*4+i*1.5f),0f)*size)
-                deer[i].draw(end,ride.facing(s,.39f)*rotationX(.071f*sin(4.4f*t+.85f*i)),size*.87f*fade)
+                deer[i].draw(end,tilt*rotationX(.071f*sin(4.4f*t+.85f*i)),size*.87f*fade)
                 val begin=if(pair==0) p+q.rotateVector(V(.25f*side,.454f,.704f)*size)
                     else anchors[j]
                 // Hitch to the outside of the velvet collar, above the moving legs.
@@ -316,10 +328,10 @@ internal class Pageant(private val world:Entity, private val presents:Parcels){
         }
         for(strand in 0..1){
             var prev=tail(t,0f,strand)
-            for(i in 0..15){
-                val v=tail(t,.22f*(i+1),strand)
-                val life=fade*(1f-i/16f)
-                threads[16*strand+i].draw(prev,aim(v-prev),life,V.distance(prev,v))
+            for(i in 0 until threads.size/2){
+                val v=tail(t,3.52f*(i+1)/(threads.size/2),strand)
+                val life=fade*(1f-i.toFloat()/(threads.size/2))
+                threads[threads.size/2*strand+i].draw(prev,aim(v-prev),life,V.distance(prev,v))
                 prev=v
             }
         }
