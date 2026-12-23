@@ -15,9 +15,10 @@ cp="$compiler:$out/core.jar:$out/foundation.jar"
 java -cp "$compiler" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -no-reflect -jvm-target 11 \
   -classpath "$cp:$ANDROID_HOME/platforms/android-35/android.jar" \
-  src/main/java/dev/tidegate/mr/HandMotion.kt src/main/java/dev/tidegate/mr/GiftDeck.kt src/main/java/dev/tidegate/mr/ShowClock.kt src/main/java/dev/tidegate/mr/Hopper.kt src/main/java/dev/tidegate/mr/Sand.kt src/main/java/dev/tidegate/mr/RoomSnow.kt tests/SnowCheck.kt tests/WorkshopCheck.kt tests/ClockCheck.kt tests/MotionCheck.kt tests/DeckCheck.kt -d "$out/check.jar"
+  src/main/java/dev/tidegate/mr/HandMotion.kt src/main/java/dev/tidegate/mr/GiftDeck.kt src/main/java/dev/tidegate/mr/ShowClock.kt src/main/java/dev/tidegate/mr/Hopper.kt src/main/java/dev/tidegate/mr/Sand.kt src/main/java/dev/tidegate/mr/RoomSnow.kt src/main/java/dev/tidegate/mr/Snowpack.kt tests/PowderCheck.kt tests/SnowCheck.kt tests/WorkshopCheck.kt tests/ClockCheck.kt tests/MotionCheck.kt tests/DeckCheck.kt -d "$out/check.jar"
 java -cp "$out/check.jar:$cp" dev.tidegate.mr.MotionCheckKt
 java -cp "$out/check.jar:$cp" dev.tidegate.mr.DeckCheckKt
 java -cp "$out/check.jar:$cp" dev.tidegate.mr.ClockCheckKt
 java -cp "$out/check.jar:$cp" dev.tidegate.mr.WorkshopCheckKt
 java -cp "$out/check.jar:$cp" dev.tidegate.mr.SnowCheckKt
+java -cp "$out/check.jar:$cp" dev.tidegate.mr.PowderCheckKt

@@ -271,12 +271,12 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,context:Context,p
         }
         if(complete)top.pose.quaternion=rotationY(.43f*sin(2.5f*age))
     }
-    private fun dig(dt:Float,input:Inputs?,next:Hit?):Boolean {
+    private fun dig(dt:Float,input:Inputs?,next:Hit?,powder:PowderSurface):Boolean {
         var reserved=false
         diagnostic-=dt
         for(i in touching.indices){
             val hand=input?.grips?.get(i)
-            if(hand==null || gifts.busy(i) || owner==i || confirmTime>0f){
+            if(hand==null || powder.occupied(i) || gifts.busy(i) || owner==i || confirmTime>0f){
                 sand.missing(i,dt)
                 touching[i]=false
                 continue
@@ -303,7 +303,8 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,context:Context,p
         }
         return reserved
     }
-    fun step(dt:Float,input:Inputs?):Boolean{
+    fun busy(i:Int)=i==owner || touching[i]
+    fun step(dt:Float,input:Inputs?,powder:PowderSurface):Boolean{
         if(ended)return true
         val previous=age
         age+=dt
@@ -321,10 +322,10 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,context:Context,p
         if(next!=focus){focus=next;dwell=0f;if(next!=null)trace("focus $next")}
         dwell+=dt
         val selected=next!=null && dwell>=.10f
-        val digging=age>=.72f && dig(dt,input,next)
+        val digging=age>=.72f && dig(dt,input,next,powder)
         if(holding!=null)grip(dt,input,holding)
         else if(selected && input!=null){
-            val i=input.grips.indices.firstOrNull{!gifts.busy(it) && (!touching[it] || next in charms) && input.grips[it]?.pinch?.pressed==true}
+            val i=input.grips.indices.firstOrNull{!gifts.busy(it) && !powder.occupied(it) && (!touching[it] || next in charms) && input.grips[it]?.pinch?.pressed==true}
             if(i!=null)press(requireNotNull(next),i)
         }
         if(ended)return true

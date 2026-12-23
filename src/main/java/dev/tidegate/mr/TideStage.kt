@@ -313,7 +313,9 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
             Log.i(TAG,"workshop ready at $elapsed")
         }
         if(!finished)show(cue) else snowfall.afterShow(dt)
-        val reserved=if(finished)workshop.step(dt,input) else false
-        presents.step(dt,input,reserved)
+        val powder=snowfall.powder
+        val playingInSnow=powder.step(dt,input,presents,workshop)
+        val reserved=if(finished)workshop.step(dt,input,powder) else false
+        presents.step(dt,input,reserved || playingInSnow)
     }
 }

@@ -9,7 +9,7 @@ import kotlin.math.sin
 
 /** Transparent flakes test opaque geometry but never occlude the next
  * flake with the depth of an empty atlas corner. */
-private fun Entity.snowMaterial():ModelComponent {
+internal fun Entity.snowMaterial():ModelComponent {
     val model=requireNotNull(meshNode()?.components?.get(ModelComponent::class.java))
     when(val material=model.materials[0]){
         is UnlitMaterial -> {
@@ -57,6 +57,7 @@ internal class Snowfall(private val stage:Entity,room:Entity,village:Entity) {
         }
     }
     private val layers=listOf(Village(village,false),Village(village,true))
+    val powder=PowderSurface(room)
     private val node=room.model("roomFlakes").apply{enabled=false}
     private val flakes=RoomSnow()
     private val writer=RawMeshBufferWriter{bytes->
@@ -98,7 +99,8 @@ internal class Snowfall(private val stage:Entity,room:Entity,village:Entity) {
         // Convert on every frame so a runtime recenter is reflected here too.
         val floor=stage.convertPositionFrom(V.ZERO,null).y-baseY
         if(!floor.isFinite() || floor>=RoomSnow.ABOVE)return
-        flakes.update(seconds,floor)
+        powder.deposit(seconds,floor)
+        flakes.update(seconds,floor,powder.pack)
         if(mesh.updateRawMeshVertexBuffer(0,writer) && !active){
             node.enabled=true;active=true
             Log.i("Tidegate","room snow active at tracked floor")
@@ -108,11 +110,11 @@ internal class Snowfall(private val stage:Entity,room:Entity,village:Entity) {
         if(time<158f && !active)return
         for(layer in layers)layer.update(time-158f)
         if(time>=158f)roomSnow((time-158f).toDouble())
-        else {node.enabled=false;active=false}
+        else {node.enabled=false;powder.hide();active=false}
     }
     fun afterShow(dt:Float){
         clock+=dt
         roomSnow(clock)
     }
-    fun close(){node.removeFromParent();mesh.close()}
+    fun close(){powder.close();node.removeFromParent();mesh.close()}
 }

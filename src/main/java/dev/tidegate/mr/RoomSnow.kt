@@ -19,6 +19,8 @@ internal class RoomSnow(val count:Int=2210) {
         }
     }
     private class Flake(rng:Random) {
+        var last=-1f
+        var landed=Float.MAX_VALUE
         val radius=sqrt(1.05f*1.05f+rng.nextFloat()*(4.7f*4.7f-1.05f*1.05f))
         val yaw=rng.nextFloat()*6.283185f
         val x=radius*sin(yaw)
@@ -68,22 +70,33 @@ internal class RoomSnow(val count:Int=2210) {
             }
         }
     }
-    fun update(seconds:Double,floor:Float) {
+    fun update(seconds:Double,floor:Float,pack:Snowpack?=null) {
         val bottom=floor+CLEARANCE
         for(i in flakes.indices){
             val f=flakes[i]
             val t=seconds-f.delay
             val flight=(ABOVE-bottom)/f.speed
             val age=if(t<0)0f else (t%(flight+FADE)).toFloat()
-            val fall=min(age,flight)
-            val remaining=max(0f,(flight-fall)*f.speed)
+            val remainingTime=max(0f,flight-age)
+            // Freeze the horizontal wind when the flake first reaches a pile.
+            if(age<f.last || age<flight-.24f)f.landed=flight
+            f.last=age
+            if(pack!=null && remainingTime<.21f && age<f.landed){
+                val at=(age*310).toInt()+f.waveId
+                val px=f.x+.128f*wave[at and (WAVE-1)]+.035f*wave[(at*3) and (WAVE-1)]
+                val pz=f.z-1.65f+.092f*wave[(at+519) and (WAVE-1)]
+                if(remainingTime*f.speed<=pack.height(px,pz))f.landed=age
+            }
+            val fall=if(pack==null)min(age,flight) else min(age,min(flight,f.landed))
+            val remaining=remainingTime*f.speed
             // Sample wind at the time of impact. A resting flake must not
             // slide across the room while its opacity approaches zero.
             val w=(fall*310).toInt()+f.waveId
             val x=f.x+.128f*wave[w and (WAVE-1)]+.035f*wave[(w*3) and (WAVE-1)]
             val z=f.z+.092f*wave[(w+519) and (WAVE-1)]
-            val y=bottom+remaining
-            val upright=smooth(remaining/.16f)
+            val surface=if(pack!=null && remaining<.32f)pack.height(x,z-1.65f) else 0f
+            val y=bottom+max(surface,remaining)
+            val upright=smooth((remaining-surface)/.16f)
             val laid=1f-upright
             val alpha=if(t<0)0f else f.opacity*smooth(age/.18f)*(1f-smooth((age-flight)/FADE))
             for(k in i*4 until i*4+4){

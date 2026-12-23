@@ -49,7 +49,7 @@ for(let j=0;j<=100;j++){
 console.log('101 aperture/frame shapes OK')
 
 // Scene audits for the rebuilt Christmas production.
-const expected='village forest bulbs tree candles cut rim light polaris halo fawn elf gift0 gift1 gift2 santa snow roomFlakes villageFlakes rein bloom dust filament base0 base1 base2 lid0 lid1 lid2 aura burst train card book gloveL gloveR teddy penguin owl fox plane truck horse soldier cottage lantern ballet watch againHint bench capsule charm0 charm1 charm2 confirm crank dispenser eggHint fir globe leave mint openHint pinchHint playHint posts releaseEgg runner hopper0 hopper1 hopper2 hopper3 hopper4 hopper5 hopper6 sandBed sandBox sandSpray shutter stay toyHint treeHint treetop'.split(' ')
+const expected='village forest bulbs tree candles cut rim light polaris halo fawn elf gift0 gift1 gift2 santa snow powder handful roomFlakes villageFlakes rein bloom dust filament base0 base1 base2 lid0 lid1 lid2 aura burst train card book gloveL gloveR teddy penguin owl fox plane truck horse soldier cottage lantern ballet watch againHint bench capsule charm0 charm1 charm2 confirm crank dispenser eggHint fir globe leave mint openHint pinchHint playHint posts releaseEgg runner hopper0 hopper1 hopper2 hopper3 hopper4 hopper5 hopper6 sandBed sandBox sandSpray shutter stay toyHint treeHint treetop'.split(' ')
 assert.deepEqual(readdirSync(root).filter(f=>f.endsWith('.glb')).sort(),expected.map(k=>k+'.glb').sort())
 for(const id of expected){
   const data=readFileSync(root+id+'.glb'),n=data.readUInt32LE(12)
