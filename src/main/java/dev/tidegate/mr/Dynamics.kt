@@ -9,8 +9,10 @@ import com.pico.spatial.core.math.Vector3 as V
 internal class Dynamics(stage:Entity) {
     val world=Entity()
     private class Solid(val size:V,bounce:Float){
-        val shape=ShapeResource.createBox(size)
-        val mat=PhysicsMaterialResource(.76f,.54f,bounce)
+        // Picking a toy up removes its collider. The same resources must survive
+        // that removal until this world closes, including subsequent drops.
+        val shape=ShapeResource.createBox(size).apply { toGlobal() }
+        val mat=PhysicsMaterialResource(.76f,.54f,bounce).apply { toGlobal() }
         fun collider()=CollisionComponent(listOf(shape),mat,CollisionResponseMode.COLLIDER_FULL)
         fun close(){shape.close();mat.close()}
     }

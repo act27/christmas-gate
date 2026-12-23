@@ -1,6 +1,7 @@
 package dev.tidegate.mr
 
 import android.app.Activity
+import kotlinx.coroutines.delay
 import android.content.ContextWrapper
 import android.app.Application
 import com.pico.spatial.ui.platform.LocalStageUpperLimbRenderModelManager
@@ -88,6 +89,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
     private lateinit var star: Entity
     private lateinit var halo: Entity
     private lateinit var pageant:Pageant
+    private lateinit var snowfall:Snowfall
     private lateinit var presents:Parcels
     private lateinit var tracking:WinterTracking
     private var music:MediaPlayer?=null
@@ -111,7 +113,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
     private var stableFrom = 0L
     private var previous: Vector3? = null
 
-    fun attach() {
+    suspend fun attach() {
         if (closed || live) return
         origin.enabled = false
         stage.addChild(origin)
@@ -134,9 +136,18 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         }
         star = origin.model("polaris")
         halo = origin.model("halo")
+        // Asset loading must stay on the scene thread. Let Android handle focus
+        // and lifecycle events between groups instead of blocking the first frame.
+        delay(16)
+        if (closed) return
         tracking=WinterTracking(stage,context,hideArms)
         presents=Parcels(stage,origin)
+        delay(16)
+        if (closed) return
         pageant=Pageant(village,presents)
+        pageant.loadCast()
+        if (closed) return
+        snowfall=Snowfall(origin,village)
         if(probe==null){
             music=MediaPlayer.create(context,R.raw.noel)?.apply { isLooping=true }
         }
@@ -176,7 +187,9 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
     fun close() {
         if (closed) return
         pause()
-        if(live) {tracking.close(); presents.close(); pageant.close()}
+        if (::tracking.isInitialized) tracking.close()
+        if (::presents.isInitialized) presents.close()
+        if (placed) pageant.close()
         music?.release()
         music=null
         closed=true
@@ -217,6 +230,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
     private fun show(t:Float){
         presents.begin(t)
         pageant.show(t)
+        snowfall.show(t)
         val open=ramp(t,4f,7f)*ramp(t,207f,204f)
         val morph=ramp(t,66f,80f)*ramp(t,204f,200f)
         opening.pose.scaleVector=Vector3(max(.001f,open))

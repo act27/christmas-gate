@@ -1,6 +1,7 @@
 package dev.tidegate.mr
 
 import android.util.Log
+import kotlinx.coroutines.delay
 import com.pico.spatial.core.ecs.*
 import com.pico.spatial.core.ecs.animation.AnimationPlaybackController
 import com.pico.spatial.core.ecs.resource.AnimationResource
@@ -81,23 +82,32 @@ internal class Pageant(private val world:Entity, private val presents:Parcels){
     private val eye=V(0f,.13f,1.65f)
     private var lastCue=-1
     private val cues=intArrayOf(0,4,7,15,35,66,80,120,144,158,166,184,200,207)
-    init{
+    private lateinit var deer: List<Player>
+    private lateinit var elves: List<Player>
+    private lateinit var sleigh: Player
+    private lateinit var animated: List<Player>
+    private lateinit var cast: List<Player>
+    suspend fun loadCast(){
+        delay(16)
         world.model("forest")
         world.model("bulbs")
         world.model("tree")
         world.model("candles")
+        deer=List(6){
+            if (it%2==0) delay(16)
+            Player(world,"fawn")
+        }
+        delay(16)
+        elves=List(2){Player(world,"elf")}
+        sleigh=Player(world,"santa")
+        animated=deer+elves+sleigh
+        cast=animated+reins+gifts+dust+threads
     }
-
-    private val deer=List(6){Player(world,"fawn")}
-    private val elves=List(2){Player(world,"elf")}
-    private val sleigh=Player(world,"santa")
-    private val animated=deer+elves+sleigh
     fun animate()=animated.forEach{it.animate()}
     fun pause()=animated.forEach{it.pause()}
     fun resume()=animated.forEach{it.resume()}
     fun close()=animated.forEach{it.close()}
 
-    private val cast=animated+reins+gifts+dust+threads
     fun show(t:Float){
         val cue=cues.indexOfLast { t>=it }
         if(cue!=lastCue){
