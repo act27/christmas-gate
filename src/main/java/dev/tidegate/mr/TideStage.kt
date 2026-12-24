@@ -94,6 +94,7 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
     private lateinit var tracking:WinterTracking
     private var music:MediaPlayer?=null
     private lateinit var workshop: Workshop
+    private val releaseHints=ReleaseHints()
     private var finished=false
     private val probe=if(BuildConfig.SAMPLE_TIME>=0f) java.io.File(context.filesDir,"sample") else null
     private var sample=BuildConfig.SAMPLE_TIME
@@ -317,5 +318,8 @@ private class Gate(private val context:Activity, private val hideArms:()->Unit) 
         val playingInSnow=powder.step(dt,input,presents,workshop)
         val reserved=if(finished)workshop.step(dt,input,powder) else false
         presents.step(dt,input,reserved || playingInSnow)
+        val prompt=releaseHints.update(presents.boxHeldFor,workshop.eggHeldFor)
+        presents.guide(dt,finished,prompt)
+        if(finished)workshop.guide(prompt)
     }
 }

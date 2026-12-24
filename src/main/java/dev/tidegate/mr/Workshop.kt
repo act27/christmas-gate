@@ -27,7 +27,6 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,context:Context,p
     private lateinit var knob:Entity
     private lateinit var hatch:Entity
     private lateinit var egg:Entity
-    private lateinit var eggTip:Entity
     private lateinit var top:Entity
     private lateinit var spray:Entity
     private lateinit var halo:Entity
@@ -96,7 +95,6 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,context:Context,p
         crank=model("crank",hub)
         knob=model("mint")
         hatch=model("shutter",outlet)
-        eggTip=model("releaseEgg",V(-.055f,.614f,-.205f)).apply{enabled=false}
         egg=model("capsule").apply{enabled=false}
         delay(16)
         model("fir",tree)
@@ -108,9 +106,9 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,context:Context,p
         spray=model("sandSpray").apply{enabled=false}
         delay(16)
         choices=listOf("leave","stay","confirm").mapIndexed{i,id->model(id,buttons[i]).apply{enabled=i==0}}
-        signs=listOf("playHint","eggHint","treeHint","againHint").map{
+        signs=listOf("playHint","eggHint","treeHint","againHint","releaseEgg","openHint").map{
             model(it,V(-.055f,.614f,-.205f)).apply{enabled=false}
-        } + eggTip
+        }
     }
     fun arrive(input:Inputs?,base:V,facing:Quat){
         val dir=input?.forward
@@ -337,9 +335,16 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,context:Context,p
             halo.pose.scaleVector=V(if(next.ordinal>=Hit.LEAVE.ordinal).148f else .103f)
             if(!halo.selfEnabled)halo.enabled=true
         }else if(halo.selfEnabled)halo.enabled=false
+        return digging || holding!=null || next!=null || confirmTime>0f
+    }
+    val eggHeldFor:Float get()=if(held==Hit.EGG)heldAge else -1f
+    fun guide(prompt:ReleaseHints.Kind?){
+        if(ended)return
         val tip=when{
             confirmTime>0f->-1
-            held==Hit.EGG->4
+            prompt==ReleaseHints.Kind.EGG->4
+            prompt==ReleaseHints.Kind.BOX->5
+            held==Hit.EGG->-1
             held!=null->2
             delivery>=0f->1
             complete->3
@@ -349,8 +354,8 @@ internal class Workshop(stage:Entity,private val gifts:Parcels,context:Context,p
             if(hint>=0)signs[hint].enabled=false
             if(tip>=0)signs[tip].enabled=true
             hint=tip
+            trace("guide $tip")
         }
-        return digging || holding!=null || next!=null || confirmTime>0f
     }
     fun pause()=effects.autoPause()
     fun resume()=effects.autoResume()

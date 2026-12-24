@@ -370,11 +370,17 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
             u.q=Quat.slerp(u.q,target,damp(dt,.099f))
         }
     }
-    private fun guide(dt:Float){
+    val boxHeldFor:Float get(){
+        var longest=-1f
+        for(u in hands)if(u!=null && u.kind==null)longest=max(longest,u.age)
+        return longest
+    }
+    fun guide(dt:Float,inWorkshop:Boolean,prompt:ReleaseHints.Kind?){
         grabTip-=dt
         val next=when{
-            bench!=null->-1
-            hands.any{it!=null && it.kind==null}->1
+            inWorkshop->-1
+            prompt==ReleaseHints.Kind.BOX->1
+            boxHeldFor>=0f->-1
             grabTip>0 && hands.all{it==null}->2
             !taught && act!=0 && boxes.any{it.mode==Mode.PASSING}->0
             else->-1
@@ -386,14 +392,14 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
             val q=origin.pose.quaternion
             val offset=if(next==0)V(0f,.452f,.844f) else V(0f,.21f,.72f)
             hints[next].draw(origin.pose.position+q.rotateVector(offset),q,1f)
-            trace("guide $next")
         }
+        trace("guide $next")
     }
     fun step(dt:Float,input:Inputs?,reserved:Boolean=false){
         clock+=dt
         report-=dt
         for(u in interactables){
-            u.age+=dt
+            if(u.mode!=Mode.HAND)u.age+=dt
             when(u.mode){
                 Mode.FLOATING,Mode.PARKED->drift(u,dt,input)
                 Mode.FALLEN->{
@@ -422,6 +428,7 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
             }else if(g!=null && (g.pinch.held || g.pinch.resumeHold())){
                 val recovering=u.lost>0f
                 u.lost=0f
+                u.age+=dt
                 if(!g.pinch.loosening)hold(u,g,dt)
                 // A change of pose across an occlusion is not a throw.
                 if(recovering)u.velocity=V.ZERO
@@ -438,7 +445,6 @@ internal class Parcels(private val stage:Entity,private val origin:Entity){
                 featured=null
             }
         }
-        guide(dt)
         for(s in shells)s.render()
         for(u in items)if(u.mode==Mode.HAND||u.mode==Mode.FLOATING)requireNotNull(u.body).draw(u.p,u.q,u.size)
         val obj=locked
